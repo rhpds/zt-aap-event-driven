@@ -20,14 +20,19 @@ Validate in this 2-hour lab.
 
 == Edit the rulebook
 
-Open `~/eda-lab/rulebooks/alert-response.yml` and tighten the condition so the action
-runs only when *all* of the following are true (field names must match the injector payload):
+In the *Gitea* tab, open `rulebooks/alert-response.yml` and click the pencil icon.
+Tighten the condition so the action runs only when *all* of the following are true
+(field names must match the injector payload):
 
 * `alertname` matches your track
 * `env` is `prod`
-* `severity` is `critical` (or `warning` if you intentionally allow it — default lab path uses `critical`)
+* `severity` is `critical` (or `warning` if you intentionally allow it; the default lab path uses `critical`)
 
-Save and reload/restart the activation.
+Then:
+
+. Commit directly to the `main` branch
+. In AAP, sync project *EDA Lab - Rulebooks*
+. Restart the `alert-response` activation
 
 == Inject noise (shared pattern)
 
@@ -61,33 +66,71 @@ Low severity:
 Expect: *no* new remediate job for those events. Use Rule Audit to confirm skip / no-action.
 If you chose *all*, repeat the noise injects with `--track sg` and `--track ec2` as time allows.
 
+Optional Floci sanity check after noise (state should *not* change from staging/info alone).
+Load credentials, then run only your track’s command:
+
+[source,bash]
+----
+source ~/eda-lab/lab.env
+export AWS_ACCESS_KEY_ID=test AWS_SECRET_ACCESS_KEY=test AWS_DEFAULT_REGION=us-east-1
+----
+
+[source,bash,subs="+attributes"]
+----
+# S3
+aws --endpoint-url="${FLOCI_ENDPOINT:-https://floci-{guid}.{domain}}" \
+  s3api get-public-access-block --bucket eda-lab-public || true
+# SG
+aws --endpoint-url="${FLOCI_ENDPOINT:-https://floci-{guid}.{domain}}" \
+  ec2 describe-security-groups --group-names eda-lab-open
+# EC2
+aws --endpoint-url="${FLOCI_ENDPOINT:-https://floci-{guid}.{domain}}" \
+  ec2 describe-instances \
+  --filters Name=tag:Name,Values=eda-lab-runaway \
+  --query 'Reservations[].Instances[].\{State:State.Name,Tags:Tags\}'
+----
+
 == Track procedures: re-test happy path
+
+Confirm a remediate job *does* run, then re-check Floci (or the *Floci UI* tab).
 
 === Track A — S3
 
-[source,bash]
+[source,bash,subs="+attributes"]
 ----
 ~/eda-lab/bin/inject-alert.sh --track s3 --env prod --severity critical \
   --url "$EVENT_STREAM_URL" --token "$EVENT_STREAM_TOKEN"
+aws --endpoint-url="${FLOCI_ENDPOINT:-https://floci-{guid}.{domain}}" \
+  s3api get-public-access-block --bucket eda-lab-public
 ----
+
+Expect: remediate job launched; Block Public Access enabled after success.
 
 === Track B — Security group
 
-[source,bash]
+[source,bash,subs="+attributes"]
 ----
 ~/eda-lab/bin/inject-alert.sh --track sg --env prod --severity critical \
   --url "$EVENT_STREAM_URL" --token "$EVENT_STREAM_TOKEN"
+aws --endpoint-url="${FLOCI_ENDPOINT:-https://floci-{guid}.{domain}}" \
+  ec2 describe-security-groups --group-names eda-lab-open
 ----
+
+Expect: remediate job launched; wide `0.0.0.0/0` ingress removed or quarantined.
 
 === Track C — Runaway instance
 
-[source,bash]
+[source,bash,subs="+attributes"]
 ----
 ~/eda-lab/bin/inject-alert.sh --track ec2 --env prod --severity critical \
   --url "$EVENT_STREAM_URL" --token "$EVENT_STREAM_TOKEN"
+aws --endpoint-url="${FLOCI_ENDPOINT:-https://floci-{guid}.{domain}}" \
+  ec2 describe-instances \
+  --filters Name=tag:Name,Values=eda-lab-runaway \
+  --query 'Reservations[].Instances[].\{State:State.Name,Tags:Tags\}'
 ----
 
-Confirm a remediate job *does* run for the happy path.
+Expect: remediate job launched; instance `stopping`/`stopped` with quarantine tags after success.
 
 == Rule Audit contrast
 

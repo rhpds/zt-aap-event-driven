@@ -5,7 +5,7 @@
 == Objectives
 
 * Choose a Floci track (or all three) and record it for validation
-* Clone the lab repo from Gitea, edit the rulebook in the terminal, and push
+* Edit `rulebooks/alert-response.yml` in Gitea and commit it on `main`
 * Confirm pre-seeded Controller Job Templates; create the EDA project yourself
 * Configure a rulebook activation and find the match in Rule Audit
 
@@ -19,7 +19,7 @@ EDA reacts to *events*. A rulebook defines:
 . *Condition* — when to act
 . *Action* — what to run (usually a Controller Job Template)
 
-You will grow *one* file — `rulebooks/alert-response.yml` in your Gitea clone — across all modules.
+You will grow one file, `rulebooks/alert-response.yml`, in the Gitea web editor across all modules.
 
 == Choose your track
 
@@ -42,7 +42,7 @@ Pick one path for the whole lab (or take all three if you have time).
 | Build *one* rulebook with a rule for each alert above. You will inject and audit all three paths. Longer than a single track — use this if you want the full set of examples.
 |===
 
-In the *terminal* tab, run the interactive selector. It writes `~/eda-lab/track`, clones the workshop from Gitea, and prepares `alert-response.yml` for editing:
+In the *terminal* tab, run the interactive selector. It writes `~/eda-lab/track` and publishes `rulebooks/alert-response.yml` to Gitea so you can edit it in the browser:
 
 [source,bash]
 ----
@@ -59,20 +59,15 @@ cat ~/eda-lab/track
 
 NOTE: Validate reads `~/eda-lab/track`. Re-run the script if you need to change tracks.
 
-== Edit the rulebook in the terminal
+== Edit the rulebook in Gitea
 
-The selector clones to `~/eda-lab/workshop` and links
-`~/eda-lab/rulebooks/alert-response.yml` → that working copy.
+The selector published `rulebooks/alert-response.yml` on branch `main`.
+Ansible Automation Platform reads that Git file. Edit it in the browser, not in the terminal.
 
-Open the file:
-
-[source,bash]
-----
-nano ~/eda-lab/workshop/rulebooks/alert-response.yml
-# or: vim ~/eda-lab/workshop/rulebooks/alert-response.yml
-----
-
-Set the *condition* `alertname` and the *Job Template* name for your choice:
+. Open the *Gitea* tab. Sign in with username `gitea` and password `ansible123!` if the pencil icon is missing.
+. Open `rulebooks/alert-response.yml`. Refresh the page if the file is not there yet, or re-run `~/eda-lab/bin/select-track.sh`.
+. Click the pencil icon (*Edit file*).
+. Set the *condition* `alertname` and the *Job Template* name for your choice:
 
 [cols="1,2,2",options="header"]
 |===
@@ -115,32 +110,9 @@ Starter file (single S3 rule — change or extend for your track):
           organization: Default
 ----
 
-For *all three*, keep the same source and add three rules (S3, SG, and runaway) each pointing at its remediate Job Template.
+For *all three*, keep the same source and add three rules (S3, SG, and runaway), each pointing at its remediate Job Template.
 
-Save the file when finished.
-
-== Push the rulebook to Gitea
-
-AAP projects sync from Git — your edits must be on Gitea before Controller or EDA can use them.
-
-Gitea credentials:
-
-* Username: `gitea`
-* Password: `ansible123!`
-
-[source,bash]
-----
-cd ~/eda-lab/workshop
-git add rulebooks/alert-response.yml
-git config user.email "student@example.com"
-git config user.name "Lab Student"
-git commit -m "Configure alert-response for $(cat ~/eda-lab/track)"
-# URL is printed by select-track.sh; password: ansible123!
-source ~/eda-lab/lab.env
-git push "https://${GITEA_USER}@${GITEA_REPO_URL#https://}" HEAD:main
-----
-
-Optional: open the *Gitea* tab and confirm `rulebooks/alert-response.yml` shows your commit.
+Commit directly to the `main` branch. Leave "create a new branch" unselected. Confirm the Gitea page shows your new commit before you continue.
 
 == Confirm Automation Controller is pre-seeded
 
@@ -160,12 +132,11 @@ Optional (Module 4): workflows `WF - S3 remediate verify`, `WF - SG remediate ve
 `WF - EC2 remediate verify` may already be present.
 
 NOTE: Controller playbooks are seeded from the public workshop Git repo.
-Your Gitea clone is for *rulebooks* (EDA) — that is the next step.
+The Gitea repo is where you edit the rulebook.
 
 == Create an Event-Driven Ansible project
 
-EDA loads *rulebooks* from Git. You create this project yourself and point it at Gitea
-(the repo you just pushed).
+EDA loads rulebooks from Git. Create this project yourself and point it at the Gitea repo you just committed to.
 
 . In AAP, go to *Automation Decisions* → *Projects*
 . Click *Create project*
@@ -189,7 +160,7 @@ source ~/eda-lab/lab.env && echo "$GITEA_REPO_URL"
 . Click *Create project* and wait for sync to finish
 . Open the project and confirm `rulebooks/alert-response.yml` (or `alert-response.yml`) appears in the rulebook list
 
-TIP: After every rulebook push in later modules, click *Sync* on this EDA project, then restart the activation so it reloads your YAML.
+TIP: After every Gitea commit in later modules, click *Sync* on this EDA project, then restart the activation so it reloads your YAML.
 
 == Create the rulebook activation
 
@@ -238,8 +209,53 @@ done
 . Find the matching event for your `alertname` (or all three if you chose *all*)
 . Confirm the remediate Job Template started under *Automation Execution* → *Jobs*
 
-NOTE: In Module 1 it is OK if Floci is not fully fixed yet — you only need the match and job launch.
-Module 4 focuses on verified Floci state.
+NOTE: In Module 1 the graded outcome is the match and job launch.
+Floci may already change if remediate succeeds — Module 4 makes verified state required.
+
+== Inspect Floci (optional preview)
+
+Load the lab endpoint and dummy AWS credentials, then check *your* track.
+You can also open the *Floci UI* tab for a console view.
+
+[source,bash]
+----
+source ~/eda-lab/lab.env
+export AWS_ACCESS_KEY_ID=test AWS_SECRET_ACCESS_KEY=test AWS_DEFAULT_REGION=us-east-1
+----
+
+=== Track A — S3
+
+[source,bash,subs="+attributes"]
+----
+aws --endpoint-url="${FLOCI_ENDPOINT:-https://floci-{guid}.{domain}}" \
+  s3api get-public-access-block --bucket eda-lab-public || true
+----
+
+Expect: before a successful remediate, BPA is missing or permissive; after remediate, Block Public Access is enabled.
+
+=== Track B — Security group
+
+[source,bash,subs="+attributes"]
+----
+aws --endpoint-url="${FLOCI_ENDPOINT:-https://floci-{guid}.{domain}}" \
+  ec2 describe-security-groups --group-names eda-lab-open
+----
+
+Expect: seeded group still shows wide `0.0.0.0/0` ingress until remediate quarantines it.
+
+=== Track C — Runaway instance
+
+[source,bash,subs="+attributes"]
+----
+aws --endpoint-url="${FLOCI_ENDPOINT:-https://floci-{guid}.{domain}}" \
+  ec2 describe-instances \
+  --filters Name=tag:Name,Values=eda-lab-runaway \
+  --query 'Reservations[].Instances[].\{State:State.Name,Tags:Tags\}'
+----
+
+Expect: instance still `running` until Module 4’s verified stop path (or until remediate succeeds here).
+
+If you chose *all*, run A, B, and C.
 
 == Validate
 
@@ -251,6 +267,6 @@ Click *Validate* for Module 1. It checks:
 == Key takeaways
 
 * Source → condition → action is the EDA mental model
-* Edit in Git, sync projects, then activate — Controller holds playbooks; EDA holds rulebooks
+* Edit the rulebook in Gitea, sync the EDA project, then activate. Controller holds playbooks. EDA holds rulebooks.
 * One activation listens continuously; Rule Audit is your evidence trail
 * Track choice only changes alert name and Job Template — not the model

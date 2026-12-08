@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Interactive track picker for the EDA Zero-Touch lab.
-# Writes ~/eda-lab/track, clones the lab repo from Gitea, and prepares
-# rulebooks/alert-response.yml for terminal editing before push + AAP sync.
+# Writes ~/eda-lab/track, clones the lab repo from Gitea, and publishes
+# rulebooks/alert-response.yml so the learner can edit it in the Gitea UI.
 set -euo pipefail
 
 EDA_LAB="${HOME}/eda-lab"
@@ -51,7 +51,6 @@ fi
 gitea_host_path="${GITEA_REPO_URL#https://}"
 gitea_host_path="${gitea_host_path#http://}"
 GITEA_CLONE_URL="https://${GITEA_USER}:${GITEA_PASS}@${gitea_host_path}"
-GITEA_PUSH_URL="https://${GITEA_USER}@${gitea_host_path}"
 
 mkdir -p "${EDA_LAB}/rulebooks" "${EDA_LAB}/bin"
 
@@ -128,24 +127,27 @@ fi
 ln -sfn "${TARGET}" "${RULEBOOK_LINK}"
 echo "Linked ${RULEBOOK_LINK} → ${TARGET}"
 
+# Publish the starter file so the Gitea pencil editor has something to open.
+# Learners edit and commit later changes in the browser, not with nano or vim.
+git -C "${CLONE_DIR}" add -- "rulebooks/alert-response.yml"
+if ! git -C "${CLONE_DIR}" diff --cached --quiet; then
+  git -C "${CLONE_DIR}" \
+    -c user.email="student@example.com" \
+    -c user.name="Lab Student" \
+    commit -m "Add alert-response.yml for track ${TRACK}"
+fi
+echo "Publishing rulebooks/alert-response.yml to Gitea..."
+git -C "${CLONE_DIR}" push "${GITEA_CLONE_URL}" HEAD:main
+
 cat <<EOF
 
 Next steps:
-  1. Edit the rulebook for your track:
-       nano ${TARGET}
-       # or: vim ${TARGET}
+  1. Open the Gitea tab, sign in, and edit rulebooks/alert-response.yml
+     with the pencil icon. Commit directly to main.
+     Do not edit the file in the terminal.
 
-  2. Commit and push to Gitea (so AAP can sync the project):
-       cd ${CLONE_DIR}
-       git add rulebooks/alert-response.yml
-       git config user.email "student@example.com"
-       git config user.name "Lab Student"
-       git commit -m "Configure alert-response for track ${TRACK}"
-       git push ${GITEA_PUSH_URL} HEAD:main
-       # password when prompted: ${GITEA_PASS}
-
-  3. Follow the lab instructions to create Automation Controller and
-     Event-Driven Ansible projects pointing at:
+  2. Follow the lab instructions to create the Event-Driven Ansible
+     project pointing at:
        ${GITEA_REPO_URL}
 
 Track selected: ${TRACK}

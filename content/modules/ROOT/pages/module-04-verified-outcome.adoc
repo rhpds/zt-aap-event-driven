@@ -22,8 +22,12 @@ Use the lab-preferred pattern (pick one — bootstrap docs state which is enable
 * *Workflow Template* per track: Remediate → Verify (recommended), referenced from the rulebook action, *or*
 * Second rule / sequential action that runs the Verify Job Template after remediate
 
-Update `~/eda-lab/rulebooks/alert-response.yml` so your track's successful match runs the
-*verify* path, not remediate alone. Reload the activation.
+In the *Gitea* tab, open `rulebooks/alert-response.yml` and click the pencil icon.
+Change your track's successful match so it runs the *verify* path, not remediate alone.
+
+. Commit directly to the `main` branch
+. In AAP, sync project *EDA Lab - Rulebooks*
+. Reload the `alert-response` activation
 
 Job Template names:
 
@@ -44,15 +48,49 @@ Job Template names:
 | `Verify - Stop Instance`
 |===
 
-== Inspect Floci before (optional)
+== Inspect Floci before remediate
+
+Load credentials once. Prefer `FLOCI_ENDPOINT` from `lab.env`; the *Floci UI* tab is an alternate view.
+
+[source,bash]
+----
+source ~/eda-lab/lab.env
+export AWS_ACCESS_KEY_ID=test AWS_SECRET_ACCESS_KEY=test AWS_DEFAULT_REGION=us-east-1
+----
+
+=== Track A — S3 (before)
 
 [source,bash,subs="+attributes"]
 ----
-export AWS_ACCESS_KEY_ID=test AWS_SECRET_ACCESS_KEY=test AWS_DEFAULT_REGION=us-east-1
-aws --endpoint-url="https://floci-{guid}.{domain}" s3api get-public-access-block --bucket eda-lab-public || true
-aws --endpoint-url="https://floci-{guid}.{domain}" ec2 describe-security-groups --group-names eda-lab-open || true
-aws --endpoint-url="https://floci-{guid}.{domain}" ec2 describe-instances --filters Name=tag:Name,Values=eda-lab-runaway || true
+aws --endpoint-url="${FLOCI_ENDPOINT:-https://floci-{guid}.{domain}}" \
+  s3api get-public-access-block --bucket eda-lab-public || true
 ----
+
+Expect: BPA missing or permissive (bad / seeded state).
+
+=== Track B — Security group (before)
+
+[source,bash,subs="+attributes"]
+----
+aws --endpoint-url="${FLOCI_ENDPOINT:-https://floci-{guid}.{domain}}" \
+  ec2 describe-security-groups --group-names eda-lab-open
+----
+
+Expect: wide `0.0.0.0/0` ingress present.
+
+=== Track C — Runaway instance (before)
+
+[source,bash,subs="+attributes"]
+----
+aws --endpoint-url="${FLOCI_ENDPOINT:-https://floci-{guid}.{domain}}" \
+  ec2 describe-instances \
+  --filters Name=tag:Name,Values=eda-lab-runaway \
+  --query 'Reservations[].Instances[].\{State:State.Name,Tags:Tags\}'
+----
+
+Expect: instance `running` (out of policy).
+
+If you chose *all*, run A, B, and C before you reset/inject.
 
 == Track procedures: remediate and verify
 
@@ -69,16 +107,24 @@ else
 fi
 ----
 
+Re-run the *before* check for your track so you see the bad state, then inject.
+
 === Track A — S3
 
 [source,bash,subs="+attributes"]
 ----
 ~/eda-lab/bin/inject-alert.sh --track s3 --env prod --severity critical \
   --url "$EVENT_STREAM_URL" --token "$EVENT_STREAM_TOKEN"
-aws --endpoint-url="https://floci-{guid}.{domain}" s3api get-public-access-block --bucket eda-lab-public
+# Wait for remediate + verify jobs to finish, then:
+aws --endpoint-url="${FLOCI_ENDPOINT:-https://floci-{guid}.{domain}}" \
+  s3api get-public-access-block --bucket eda-lab-public
 ----
 
-Expect Block Public Access enabled and Verify JT successful.
+Expect:
+
+* Controller: `Remediate - S3 BPA` then `Verify - S3 BPA` (or `WF - S3 remediate verify`) successful
+* Floci: Block Public Access enabled on `eda-lab-public`
+* Rule Audit: match for `S3PublicExposure` with both actions
 
 === Track B — Security group
 
@@ -86,10 +132,15 @@ Expect Block Public Access enabled and Verify JT successful.
 ----
 ~/eda-lab/bin/inject-alert.sh --track sg --env prod --severity critical \
   --url "$EVENT_STREAM_URL" --token "$EVENT_STREAM_TOKEN"
-aws --endpoint-url="https://floci-{guid}.{domain}" ec2 describe-security-groups --group-names eda-lab-open
+aws --endpoint-url="${FLOCI_ENDPOINT:-https://floci-{guid}.{domain}}" \
+  ec2 describe-security-groups --group-names eda-lab-open
 ----
 
-Expect wide `0.0.0.0/0` ingress removed or quarantined; Verify JT successful.
+Expect:
+
+* Controller: remediate then verify (or `WF - SG remediate verify`) successful
+* Floci: wide `0.0.0.0/0` ingress removed or quarantined
+* Rule Audit: match for `OpenSecurityGroup`
 
 === Track C — Runaway instance
 
@@ -97,12 +148,17 @@ Expect wide `0.0.0.0/0` ingress removed or quarantined; Verify JT successful.
 ----
 ~/eda-lab/bin/inject-alert.sh --track ec2 --env prod --severity critical \
   --url "$EVENT_STREAM_URL" --token "$EVENT_STREAM_TOKEN"
-aws --endpoint-url="https://floci-{guid}.{domain}" ec2 describe-instances \
+aws --endpoint-url="${FLOCI_ENDPOINT:-https://floci-{guid}.{domain}}" \
+  ec2 describe-instances \
   --filters Name=tag:Name,Values=eda-lab-runaway \
   --query 'Reservations[].Instances[].\{State:State.Name,Tags:Tags\}'
 ----
 
-Expect instance stopped (or stopping) with quarantine tags; Verify JT successful.
+Expect:
+
+* Controller: remediate then verify (or `WF - EC2 remediate verify`) successful
+* Floci: instance `stopped` (or `stopping`) with quarantine tags
+* Rule Audit: match for `RunawayInstance`
 
 == Rule Audit recap
 

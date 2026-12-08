@@ -9,7 +9,7 @@ until it remediates a cloud misconfiguration and *verifies* the result.
 
 You will:
 
-. Choose a track, clone the lab repo from Gitea, and edit the rulebook in the terminal
+. Choose a track, then edit the rulebook in Gitea and commit it on `main`
 . Confirm pre-seeded Controller Job Templates, create the EDA project, and run a rulebook activation
 . Secure intake with *Event Streams*
 . Add environment and severity *guardrails*
@@ -56,7 +56,7 @@ Longer than a single track; use when you want the full set of examples.
 | Controller + Event-Driven Ansible (projects, activations, Event Streams, Job Templates)
 
 | Gitea
-| Lab SCM at `{gitea-url}` — clone, edit the rulebook, push; both Controller and EDA projects sync from here
+| Lab SCM at `{gitea-url}`. Edit `rulebooks/alert-response.yml` in the browser and commit on `main`. The EDA project syncs from here.
 
 | Floci
 | AWS emulator at `{floci-endpoint}` — the API and console run as containers, and all three misconfigurations are pre-seeded
@@ -80,7 +80,7 @@ Each module has *Validate*. Checks use your track marker from Module 1
 == Before you start
 
 . Open the *AAP* tab and confirm you can sign in
-. Open the *Gitea* tab (username `gitea` / password `ansible123!`) if you want the web view of the repo
-. Open the *terminal* tab for the track selector and Git commands
+. Open the *Gitea* tab and sign in (username `gitea` / password `ansible123!`). This is where you edit the rulebook.
+. Open the *terminal* tab for the track selector, the alert injector, and the Floci checks
 
 When ready, continue to xref:module-01-pick-track.adoc[Module 1].

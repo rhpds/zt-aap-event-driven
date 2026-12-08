@@ -6,6 +6,24 @@
   vars:
     rulebook: "{{ lookup('env', 'HOME') }}/eda-lab/rulebooks/alert-response.yml"
   tasks:
+    - name: Refresh the rulebook from Gitea before checking guardrails
+      ansible.builtin.command:
+        argv:
+          - git
+          - -C
+          - "{{ lookup('env', 'HOME') }}/eda-lab/workshop"
+          - pull
+          - --ff-only
+      register: rulebook_pull
+      changed_when: false
+      failed_when: false
+
+    - name: Local copy includes the Gitea commit
+      validation_check:
+        check: "{{ rulebook_pull.rc | default(1) | int == 0 }}"
+        pass_msg: "Pulled the latest rulebook from Gitea"
+        error_msg: "Could not fast-forward ~/eda-lab/workshop. Commit alert-response.yml on main in Gitea, then run Validate again."
+
     - name: Load rulebook text
       ansible.builtin.slurp:
         src: "{{ rulebook }}"

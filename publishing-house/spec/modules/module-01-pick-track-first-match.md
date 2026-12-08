@@ -29,7 +29,7 @@ Learners choose one cloud misconfiguration track (S3, security group, or runaway
 ### Detailed Steps
 
 1. Present track scenarios (S3 / SG / runaway / all three); learner runs `~/eda-lab/bin/select-track.sh` to write `~/eda-lab/track` and clone the workshop from Gitea.
-2. Explain source, condition, and action; edit `rulebooks/alert-response.yml` in the terminal for the chosen track (or all three rules), then commit and push to Gitea.
+2. Explain source, condition, and action; edit `rulebooks/alert-response.yml` in the Gitea web UI for the chosen track (or all three rules), then commit on `main`. The track selector publishes the starter file first.
 3. Confirm setup-seeded Automation Controller project `EDA Lab - Playbooks` and remediate/verify Job Templates (and optional workflows).
 4. Create an Event-Driven Ansible project pointing at Gitea (rulebooks); sync and confirm `alert-response.yml`.
 5. Create a rulebook activation for that rulebook; ensure it reaches running state.
